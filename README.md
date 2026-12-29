@@ -2,7 +2,11 @@
 
 Pebble watch app showing details of the tides for the next 24 hours for a selected location. Includes a sine chart showing the next high and low tides and the beachometer which shows how much beach is there right now.
 
-On the phone settings page you can select specify a location or use the current location. Tide data will be fetched by default every hour outside of quiet times.
+On the phone settings page you can select specify a location or use the current location, and choose metric or imperial units. Tide data will be fetched by default every hour outside of quiet times.
+
+TidePebble needs internet access for the tide forecast. Location access is only needed if you want tides for wherever you are. You can change both in the Pebble phone app.
+
+On the watch, swipe up or down, or use the buttons, to change page.
 
 ## Beachometer
 

@@ -9,6 +9,12 @@ Items are rough-priority order. Mark done or delete when shipped.
 - [ ] **Remove unused `tide_times` message key.** It is declared in `package.json` but unused in both pkjs and C.
 - [ ] **Regenerate `src/pkjs/settings-html.js` from `src/pkjs/settings.html`.** The app loads the JS wrapper, so source-only settings edits will not reach the companion until this is synced.
 
+## Release 1.2.0: check on a real phone
+
+- [ ] Install prompts and reasons; deny then allow Internet and Location, and check the watch messages.
+- [ ] Settings page: place search, units, and external links (`Pebble.openUrl` in our `data:` page is unverified).
+- [ ] Upgrade from 1.1.1 keeps location and shows What's new once.
+
 ## Reliability
 
 - [ ] **Chunk transfer recovery.** If any chunk after the first fails, the watch ends up with partial data but no clear error state. Options: (a) send a total-chunk-count in the first message and show "partial data" if count doesn't match after timeout; (b) retry failed chunk once before giving up.

@@ -9,7 +9,7 @@ unset PYTHONHOME
 
 # Same pin as run.sh — keeps this script's emulators independent of any
 # other Pebble project's, and independent of run.sh's own emulator instance.
-TIDEPEBBLE_SDK_VERSION="4.33"
+TIDEPEBBLE_SDK_VERSION="4.44"
 export PEBBLE_EMULATOR_VERSION="$TIDEPEBBLE_SDK_VERSION"
 
 OUT_DIR="store_assets"

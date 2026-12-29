@@ -37,9 +37,25 @@
 **Why:** This tool only ever targets the emulator, whose simulated phone GPS can't resolve to anywhere useful for tide data — defaulting to a real coastal location means a single click of "Save settings" (or nothing, if the pre-fill is trusted) gets a working emulator session, without having to search for a location every run.  
 **Trade-off:** Purely a dev convenience — this default lives only in `open_config.js`, is never compiled into the watch app or `pkjs/index.js`, and is **not** automatic: the settings page still requires a manual "Save settings" click in the browser to push it to the running emulator. Until saved, the watch keeps whatever the emulator's real (simulated) GPS resolves to, which can look like a "wrong location" bug if you didn't realize a click was needed.
 
-## Units from Pebble system preference
+## Units from a settings-page choice (1.2.0)
 
-**Chose:** Read `health_service_get_measurement_system_for_display` rather than a separate toggle.  
+**Chose:** A Metric/Imperial control on the phone settings page, defaulting from the phone locale.  
+**Why:** SDK 4.44 puts `health_service_*` behind a `Health` permission. Asking for health access just to learn a unit preference is a poor trade for a tide app.  
+**Trade-off:** No longer follows the Pebble preference; users whose locale guesses wrong set it once.
+
+## Minimal permissions (1.2.0)
+
+**Chose:** Hand-written `usesPermissions`: `marine-api.open-meteo.com` (required), `geocoding-api.open-meteo.com`, `api-bdc.io` and `Location` (optional).  
+**Why:** `pebble convert-manifest` would also declare every link in the settings page. Instead the page loads nothing remote (no Google Fonts or Ko-fi image) and opens links with `Pebble.openUrl` where available. The hosts are separate entries because `reason`/`required` apply to a whole entry.
+
+## Raw touch instead of gesture recognizers (1.2.0)
+
+**Chose:** Detect swipes and taps from `touch_service` events.  
+**Why:** In the 4.44 emulator, window recognizers only fired after `app_touch_navigation_enable(true)` (undocumented), and that call combined with recognizers crashes firmware 4.33 and 4.33.1 (fixed in 4.33.2).
+
+## Superseded: units from Pebble system preference
+
+**Chose (superseded):** Read `health_service_get_measurement_system_for_display` rather than a separate toggle.  
 **Why:** User already set their preference in Pebble settings. No duplicated UI.  
 **Trade-off:** Requires `health` capability; falls back to metric if unavailable.
 

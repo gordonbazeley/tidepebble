@@ -14,6 +14,8 @@
 #define ARROW_BIG_TAIL_LEN 8
 #define ARROW_BIG_TAIL_WIDTH 5
 #define DOUBLE_TAP_MS 500
+#define TOUCH_TAP_SLOP 12 // px a finger may drift and still count as a tap
+#define TOUCH_SWIPE_MIN 30
 #define PAGE_MARGIN PBL_IF_ROUND_ELSE(20, 8)
 // Content whose bottom edge sits at PAGE_MARGIN from the true bottom of a
 // round screen still clips — the chord is far narrower there than the mid-
@@ -48,8 +50,8 @@
 #define PERSIST_KEY_WHATS_NEW_SEEN 10
 
 // Bump WHATS_NEW_ID (and edit the text) to show the pop-up once after an update.
-#define WHATS_NEW_ID 2
-#define WHATS_NEW_TEXT "Clearer separation of hour blocks on beachometer\n\nGlance text now accurate if no connection to phone"
+#define WHATS_NEW_ID 3
+#define WHATS_NEW_TEXT "Swipe up or down to change page\n\nChoose metric or imperial in settings\n\nNo tides? Allow internet and location for TidePebble in the Pebble app"
 
 #define UNITS_OVERRIDE_AUTO 0
 #define UNITS_OVERRIDE_METRIC 1
@@ -189,12 +191,8 @@ static bool prv_is_tide_event(int16_t index, bool high) {
 }
 
 static bool prv_use_metric_units(void) {
-  if (s_units_override == UNITS_OVERRIDE_METRIC) return true;
-  if (s_units_override == UNITS_OVERRIDE_IMPERIAL) return false;
-  return PBL_IF_HEALTH_ELSE(
-    health_service_get_measurement_system_for_display(HealthMetricWalkedDistanceMeters) !=
-      MeasurementSystemImperial,
-    true);
+  // The phone always sends a choice; AUTO only lasts until its first message.
+  return s_units_override != UNITS_OVERRIDE_IMPERIAL;
 }
 
 static void prv_format_height(char *buffer, size_t buffer_size, int16_t value) {
@@ -1322,14 +1320,11 @@ static void prv_click_config_provider(void *context) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_select_click_handler);
 }
 
-static void prv_touch_handler(const TouchEvent *event, void *context) {
-  if (window_stack_get_top_window() != s_window) return; // e.g. What's new pop-up
-  if (event->type != TouchEvent_Touchdown) return;
-  GRect bounds = layer_get_bounds(window_get_root_layer(s_window));
-  int16_t third = bounds.size.h / 3;
-  if (event->y < third) {
+static void prv_page_tap(int16_t y) {
+  int16_t third = layer_get_bounds(window_get_root_layer(s_window)).size.h / 3;
+  if (y < third) {
     prv_up_click_handler(NULL, NULL);
-  } else if (event->y > third * 2) {
+  } else if (y > third * 2) {
     prv_down_click_handler(NULL, NULL);
   } else {
     prv_select_click_handler(NULL, NULL);
@@ -1416,6 +1411,14 @@ static void prv_whats_new_click_config_provider(void *context) {
   window_single_click_subscribe(BUTTON_ID_SELECT, prv_whats_new_click_handler);
 }
 
+static void prv_whats_new_tap(GPoint point) {
+  GRect ok = layer_convert_rect_to_screen(s_whats_new_ok_layer,
+    layer_get_bounds(s_whats_new_ok_layer));
+  if (grect_contains_point(&ok, &point)) {
+    window_stack_remove(s_whats_new_window, true);
+  }
+}
+
 static void prv_whats_new_ok_update_proc(Layer *layer, GContext *ctx) {
   GRect bounds = layer_get_bounds(layer);
   graphics_context_set_fill_color(ctx, GColorWhite);
@@ -1499,6 +1502,54 @@ static void prv_maybe_show_whats_new(bool existing_install) {
     .unload = prv_whats_new_window_unload,
   });
   window_stack_push(s_whats_new_window, true);
+}
+
+// Raw touches rather than the SDK's gesture recognizers: those only fire after
+// app_touch_navigation_enable(), which crashes firmware 4.33 and 4.33.1.
+static void prv_touch_handler(const TouchEvent *event, void *context) {
+  static Window *s_touch_window; // window the gesture began on, NULL if ignored
+  static GPoint s_touch_start;
+  static int16_t s_scroll_start;
+  static bool s_touch_moved;
+
+  Window *top = window_stack_get_top_window();
+  if (event->type == TouchEvent_Touchdown) {
+    s_touch_window = event->non_navigational ? NULL : top;
+    s_touch_start = GPoint(event->x, event->y);
+    s_touch_moved = false;
+    if (top && top == s_whats_new_window) {
+      s_scroll_start = scroll_layer_get_content_offset(s_whats_new_scroll_layer).y;
+    }
+    return;
+  }
+  if (!s_touch_window || s_touch_window != top) return;
+
+  int16_t dx = event->x - s_touch_start.x;
+  int16_t dy = event->y - s_touch_start.y;
+  if (abs(dx) > TOUCH_TAP_SLOP || abs(dy) > TOUCH_TAP_SLOP) s_touch_moved = true;
+  bool lifted = event->type == TouchEvent_Liftoff;
+  if (lifted) s_touch_window = NULL;
+
+  if (top == s_whats_new_window) {
+    prv_reset_idle_timer();
+    if (s_touch_moved) {
+      scroll_layer_set_content_offset(s_whats_new_scroll_layer,
+        GPoint(0, s_scroll_start + dy), false);
+    } else if (lifted) {
+      prv_whats_new_tap(GPoint(event->x, event->y));
+    }
+  } else if (top == s_window && lifted) {
+    if (!s_touch_moved) {
+      prv_page_tap(event->y);
+    } else if (abs(dy) >= TOUCH_SWIPE_MIN && abs(dy) > abs(dx)) {
+      // Swiping up pulls the next page into view, like scrolling.
+      if (dy < 0) {
+        prv_down_click_handler(NULL, NULL);
+      } else {
+        prv_up_click_handler(NULL, NULL);
+      }
+    }
+  }
 }
 
 static void prv_init(void) {

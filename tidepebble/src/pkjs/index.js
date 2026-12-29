@@ -1,6 +1,7 @@
 /* Tide chart data bridge: phone GPS -> Open-Meteo Marine API -> Pebble watch. */
 (function() {
-  var MARINE_API = 'https://marine-api.open-meteo.com/v1/marine';
+  var MARINE_HOST = 'marine-api.open-meteo.com'; // declared in package.json usesPermissions
+  var MARINE_API = 'https://' + MARINE_HOST + '/v1/marine';
   var REVERSE_GEOCODE_API = 'https://api-bdc.io/data/reverse-geocode-client';
   var HOURS_TO_SEND = 30; // must equal TIDE_POINT_COUNT in c/tidepebble.c (7h lookback + 23h forward)
   // >= half a semi-diurnal tidal period (~12.4h) so the watch can almost always find a
@@ -11,8 +12,12 @@
   var TIDE_VALUE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
   var SELECTED_LOCATION_KEY = 'tide_selected_location_v1';
   var BACKGROUND_REFRESH_KEY = 'tide_background_refresh_v1';
+  var UNITS_KEY = 'tide_units_v1';
+  // Values of UNITS_OVERRIDE_* in c/tidepebble.c
+  var UNITS_OVERRIDE = { metric: 1, imperial: 2 };
   var s_selectedLocation = null;
   var s_backgroundRefresh = true;
+  var s_units = 'metric';
 
   function loadBackgroundRefresh() {
     var raw = localStorage.getItem(BACKGROUND_REFRESH_KEY);
@@ -22,6 +27,39 @@
   function saveBackgroundRefresh(enabled) {
     s_backgroundRefresh = enabled;
     localStorage.setItem(BACKGROUND_REFRESH_KEY, enabled ? 'true' : 'false');
+  }
+
+  function defaultUnits() {
+    var language = (typeof navigator !== 'undefined' && navigator.language) || '';
+    return /[-_]US\b/i.test(language) ? 'imperial' : 'metric';
+  }
+
+  function loadUnits() {
+    var raw = localStorage.getItem(UNITS_KEY);
+    s_units = UNITS_OVERRIDE[raw] ? raw : defaultUnits();
+  }
+
+  function saveUnits(units) {
+    s_units = units;
+    localStorage.setItem(UNITS_KEY, units);
+  }
+
+  // Calls onResult(true) only when the phone app says `permission` isn't
+  // granted. Phone apps without the API (or a failed query) report false.
+  function checkBlocked(permission, onResult) {
+    var query;
+    try {
+      query = Pebble.permissions.query(permission);
+    } catch (error) {}
+    if (!query || typeof query.then !== 'function') {
+      onResult(false);
+      return;
+    }
+    query.then(function(state) {
+      return state === 'prompt' || state === 'denied';
+    }, function() {
+      return false;
+    }).then(onResult);
   }
 
   function sendChunkSequence(chunks, waveChunks, index, currentMinutes, fallbackLabel) {
@@ -49,7 +87,8 @@
   function sendStatus(status, location) {
     var payload = {
       tide_status: status,
-      tide_background_refresh: s_backgroundRefresh ? 1 : 0
+      tide_background_refresh: s_backgroundRefresh ? 1 : 0,
+      tide_units_override: UNITS_OVERRIDE[s_units]
     };
     if (location) {
       payload.tide_location = location;
@@ -222,7 +261,8 @@
           tide_current_minutes: currentMinutes,
           tide_wave_height: Math.round(waveH * 100),
           tide_sea_temp: Math.round(seaT * 10),
-          tide_background_refresh: s_backgroundRefresh ? 1 : 0
+          tide_background_refresh: s_backgroundRefresh ? 1 : 0,
+          tide_units_override: UNITS_OVERRIDE[s_units]
         }, function() {
           setTimeout(function() {
             sendChunkSequence(chunks, waveChunks, 0, currentMinutes, label);
@@ -235,7 +275,10 @@
       }
     };
     request.onerror = function() {
-      sendStatus('Phone could not reach tide service', label);
+      checkBlocked('Internet/' + MARINE_HOST, function(blocked) {
+        sendStatus(blocked ? 'Allow internet in Pebble app'
+          : 'Phone could not reach tide service', label);
+      });
     };
     request.send();
   }
@@ -243,6 +286,7 @@
   function refresh() {
     loadSelectedLocation();
     loadBackgroundRefresh();
+    loadUnits();
     if (s_selectedLocation) {
       fetchTides({ coords: s_selectedLocation }, geocodingLabel(s_selectedLocation));
       return;
@@ -257,7 +301,10 @@
         fetchTides(position, label);
       });
     }, function() {
-      sendStatus('Location unavailable - open settings');
+      checkBlocked('Location', function(blocked) {
+        sendStatus(blocked ? 'Allow location or pick a place in settings'
+          : 'Location unavailable - open settings');
+      });
     }, {
       enableHighAccuracy: false,
       timeout: 15000,
@@ -276,9 +323,12 @@
       if (!data) {
         return;
       }
-      // New state format: {mode, location, lat, lon, backgroundRefresh}
+      // New state format: {mode, location, lat, lon, units, backgroundRefresh}
       if (typeof data.backgroundRefresh === 'boolean') {
         saveBackgroundRefresh(data.backgroundRefresh);
+      }
+      if (UNITS_OVERRIDE[data.units]) {
+        saveUnits(data.units);
       }
       if (data.mode === 'gps' || data.usePhoneLocation) {
         clearSelectedLocation();
@@ -310,12 +360,14 @@
   Pebble.addEventListener('showConfiguration', function() {
     loadSelectedLocation();
     loadBackgroundRefresh();
+    loadUnits();
     var SETTINGS_HTML = require('./settings-html');
     var state = {
       mode: s_selectedLocation ? 'manual' : 'gps',
       location: s_selectedLocation ? geocodingLabel(s_selectedLocation) : 'Phone GPS',
       lat: s_selectedLocation ? s_selectedLocation.latitude : null,
       lon: s_selectedLocation ? s_selectedLocation.longitude : null,
+      units: s_units,
       backgroundRefresh: s_backgroundRefresh,
     };
     var stateJson = JSON.stringify(state)

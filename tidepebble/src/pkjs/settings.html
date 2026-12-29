@@ -4,9 +4,6 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <title>TidePebble · Settings</title>
-<link rel="preconnect" href="https://fonts.googleapis.com" />
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&display=swap" rel="stylesheet" />
 <style>
   :root {
     --navy: #0c2c49;
@@ -61,10 +58,10 @@
   .brandmark { display: flex; align-items: center; gap: 9px; }
   .brandmark .pin { width: 17px; height: 17px; opacity: .9; }
   .wordmark {
-    font-family: "Oswald", sans-serif; font-weight: 600; letter-spacing: .4px;
+    font-weight: 700; letter-spacing: -.2px;
     font-size: clamp(19px, 5.6vw, 23px); line-height: 1;
   }
-  .wordmark b { color: #7fd8e6; font-weight: 600; }
+  .wordmark b { color: #7fd8e6; font-weight: inherit; }
   .hd-sub { font-size: 12.5px; letter-spacing: .3px; color: #aacbe0; margin: 16px 0 0; text-transform: uppercase; font-weight: 600; }
   .hd-title { font-size: clamp(23px, 7vw, 30px); font-weight: 700; letter-spacing: -.4px; margin: 3px 0 0; }
   .hd-desc { font-size: 14px; color: #cfe1ee; margin: 7px 0 0; max-width: 40ch; }
@@ -170,6 +167,15 @@
   .sources .srow + .srow { margin-top: 12px; }
   .sources .sk { color: var(--faint); flex: 0 0 auto; }
 
+  /* support */
+  .hint a { color: var(--link); font-weight: 600; overflow-wrap: anywhere; }
+  .kofi {
+    display: inline-block; padding: 11px 18px; border-radius: var(--r-sm);
+    background: var(--navy-2); color: #fff; font-size: 15px; font-weight: 700; text-decoration: none;
+  }
+  .kofi:active { filter: brightness(1.1); }
+  .kofiurl { font-size: 13.5px; color: var(--gray); margin: 8px 0 0; }
+
   /* sticky save bar */
   .savebar {
     position: sticky; bottom: 0; z-index: 5;
@@ -261,6 +267,21 @@
     </section>
 
     <section>
+      <p class="seclabel">Units</p>
+      <div class="card">
+        <div class="row">
+          <div class="rl">
+            <div class="rd">Tide and wave height, and water temperature.</div>
+          </div>
+          <div class="miniseg" role="tablist" aria-label="Units">
+            <button role="tab" id="unitsMetric" aria-selected="true" onclick="setUnits('metric')">Metric</button>
+            <button role="tab" id="unitsImperial" aria-selected="false" onclick="setUnits('imperial')">Imperial</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
       <p class="seclabel">Refresh</p>
       <div class="card">
         <div class="row">
@@ -280,12 +301,11 @@
       <p class="seclabel">Support</p>
       <div class="card">
         <div class="pad">
-          <p class="hint" style="margin:0 0 12px;">Please let me know if you encounter any issues or have any suggestions on GitHub <a href="https://github.com/gordonbazeley/tidepebble/issues">here</a>.</p>
+          <p class="hint" style="margin:0 0 12px;">Please let me know if you encounter any issues or have any suggestions on GitHub: <a href="https://github.com/gordonbazeley/tidepebble/issues">github.com/gordonbazeley/tidepebble/issues</a></p>
           <p class="hint" style="margin:0 0 12px;">TidePebble is free and always will be. If it's earned a spot on your watch, you can say thanks with a coffee. No pressure, entirely optional, and hugely appreciated.</p>
           <p class="hint" style="margin:0 0 14px;">Doctor's orders: one coffee a day. So it had better be a good one :-)</p>
-          <a href="https://ko-fi.com/gordonbazeley">
-            <img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Buy me a coffee on Ko-fi" />
-          </a>
+          <a class="kofi" href="https://ko-fi.com/gordonbazeley">Buy me a coffee on Ko-fi</a>
+          <p class="kofiurl">ko-fi.com/gordonbazeley</p>
         </div>
       </div>
     </section>
@@ -295,8 +315,8 @@
       <div class="card">
         <div class="pad">
           <div class="sources">
-            <div class="srow"><span class="sk">Tides</span><span><a href="https://open-meteo.com">Open-Meteo</a> marine data, sourced from DWD.</span></div>
-            <div class="srow"><span class="sk">Places</span><span><a href="https://www.bigdatacloud.com">BigDataCloud</a> reverse geocoding.</span></div>
+            <div class="srow"><span class="sk">Tides</span><span><a href="https://open-meteo.com">Open-Meteo</a> (open-meteo.com) marine data, sourced from DWD.</span></div>
+            <div class="srow"><span class="sk">Places</span><span><a href="https://www.bigdatacloud.com">BigDataCloud</a> (bigdatacloud.com) reverse geocoding.</span></div>
           </div>
         </div>
       </div>
@@ -329,12 +349,12 @@
   if (typeof injected === 'undefined') {
     var injected = null;
   }
-  var state = Object.assign({ mode: 'gps', location: 'Phone GPS', lat: null, lon: null, backgroundRefresh: true },
+  var state = Object.assign({ mode: 'gps', location: 'Phone GPS', lat: null, lon: null, units: 'metric', backgroundRefresh: true },
     injected || {});
 
   // URL params take precedence (open_config.js dev flow passes these)
   (function() {
-    ['mode', 'location'].forEach(function(k) {
+    ['mode', 'location', 'units'].forEach(function(k) {
       var v = getQuery(k); if (v !== null) state[k] = v;
     });
     var lat = parseFloat(getQuery('lat')), lon = parseFloat(getQuery('lon'));
@@ -353,8 +373,16 @@
     document.getElementById('tabGps').setAttribute('aria-selected', state.mode === 'gps' ? 'true' : 'false');
     document.getElementById('tabManual').setAttribute('aria-selected', state.mode === 'manual' ? 'true' : 'false');
     document.getElementById('manualWrap').hidden = state.mode !== 'manual';
+    document.getElementById('unitsMetric').setAttribute('aria-selected', state.units !== 'imperial' ? 'true' : 'false');
+    document.getElementById('unitsImperial').setAttribute('aria-selected', state.units === 'imperial' ? 'true' : 'false');
     document.getElementById('bgOn').setAttribute('aria-selected', state.backgroundRefresh ? 'true' : 'false');
     document.getElementById('bgOff').setAttribute('aria-selected', state.backgroundRefresh ? 'false' : 'true');
+  }
+
+  // ---- units toggle ----
+  function setUnits(units) {
+    state.units = units;
+    applyState();
   }
 
   // ---- background refresh toggle ----
@@ -447,6 +475,16 @@
     var ret = getQuery('return_to') || 'pebblejs://close#';
     location.href = ret + encodeURIComponent(JSON.stringify(state));
   }
+
+  // ---- external links ----
+  // The phone app blocks navigation to domains the app doesn't declare. Its
+  // Pebble.openUrl hands the link to the browser; elsewhere the href works.
+  document.addEventListener('click', function(e) {
+    var link = e.target.closest ? e.target.closest('a[href^="https://"]') : null;
+    if (!link || typeof Pebble === 'undefined' || typeof Pebble.openUrl !== 'function') return;
+    e.preventDefault();
+    Pebble.openUrl(link.href);
+  });
 
   applyState();
 </script>

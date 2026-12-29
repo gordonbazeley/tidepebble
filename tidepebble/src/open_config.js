@@ -91,7 +91,7 @@ function sendAppMessage(fields) {
   child_process.execFileSync(PYTHON_BIN, args, { cwd: PROJECT_ROOT });
 }
 
-async function pushLocationToEmulator(latitude, longitude, label) {
+async function pushLocationToEmulator(latitude, longitude, label, units) {
   var url = MARINE_API +
     '?latitude=' + encodeURIComponent(latitude) +
     '&longitude=' + encodeURIComponent(longitude) +
@@ -145,12 +145,8 @@ async function pushLocationToEmulator(latitude, longitude, label) {
       tide_sample_offset: chunks[0].offset,
       tide_values: chunks[0].values,
       tide_wave_values: chunks[0].waveValues,
-      // Real units come from the phone's own settings (health_service, see
-      // c/tidepebble.c prv_use_metric_units) — no user-facing override on
-      // real devices. The emulator's simulated phone has no real region
-      // setting and defaults to imperial, so force metric here specifically
-      // for emulator testing.
-      tide_units_override: 1,
+      // UNITS_OVERRIDE_* in c/tidepebble.c
+      tide_units_override: units === 'imperial' ? 2 : 1,
     });
 
     for (var c = 1; c < chunks.length; c += 1) {
@@ -190,7 +186,7 @@ var saveToken = crypto.randomBytes(16).toString('hex');
 // just means: default the settings page to a known-good coastal spot instead
 // of Phone GPS, which the emulator can't resolve to anywhere useful anyway.
 var lastState = {
-  mode: 'manual', location: 'Newgale, Wales', lat: 51.85785, lon: -5.12673,
+  mode: 'manual', location: 'Newgale, Wales', lat: 51.85785, lon: -5.12673, units: 'metric',
 };
 
 function statusPage(title, message) {
@@ -231,10 +227,10 @@ var server = http.createServer(function(req, res) {
 
     var handled = (async function() {
       if (settings.mode === 'manual' && typeof settings.lat === 'number' && typeof settings.lon === 'number') {
-        lastState = { mode: 'manual', location: settings.location, lat: settings.lat, lon: settings.lon };
-        return pushLocationToEmulator(settings.lat, settings.lon, settings.location || 'selected location');
+        lastState = { mode: 'manual', location: settings.location, lat: settings.lat, lon: settings.lon, units: settings.units };
+        return pushLocationToEmulator(settings.lat, settings.lon, settings.location || 'selected location', settings.units);
       }
-      lastState = { mode: 'gps', location: 'Phone GPS', lat: null, lon: null };
+      lastState = { mode: 'gps', location: 'Phone GPS', lat: null, lon: null, units: settings.units };
       return {
         ok: false,
         message: 'GPS mode isn\'t automated by this dev tool (no real phone location available). ' +
@@ -280,6 +276,7 @@ server.listen(0, '127.0.0.1', function() {
     'return_to=' + returnTo,
     'mode=' + encodeURIComponent(lastState.mode),
     'location=' + encodeURIComponent(lastState.location),
+    'units=' + encodeURIComponent(lastState.units),
   ];
   if (lastState.lat != null) params.push('lat=' + lastState.lat);
   if (lastState.lon != null) params.push('lon=' + lastState.lon);
@@ -299,7 +296,7 @@ server.listen(0, '127.0.0.1', function() {
   // without waiting on a manual "Save settings" click — the settings page
   // is still open for picking somewhere else, which re-pushes on save.
   if (lastState.mode === 'manual' && lastState.lat != null && lastState.lon != null) {
-    pushLocationToEmulator(lastState.lat, lastState.lon, lastState.location)
+    pushLocationToEmulator(lastState.lat, lastState.lon, lastState.location, lastState.units)
       .then(function(result) {
         console.log(result.ok ? 'OK:' : 'Skipped:', result.message);
       })

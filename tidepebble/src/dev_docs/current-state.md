@@ -14,7 +14,9 @@
 - One-time "What's new" pop-up on the first launch after an update (`WHATS_NEW_ID`).
 - App Glance: pin/launcher subtitle showing tide fill % (in/out) and sea temp, or "Tide info out of date" only when there is no usable data. Uses precomputed timed slices (20-min steps, 6h) so it tracks the app even with the phone disconnected.
 - Settings: GPS mode (phone location) or manual location search via Open-Meteo geocoding.
-- Unit system follows Pebble's own metric/imperial preference.
+- Units: Metric/Imperial on the phone settings page.
+- Permissions declared for manifest v2 (Internet for three hosts, Location); the watch says which one to allow when a request is blocked.
+- Touch: swipe up/down changes page, taps map by thirds, the What's new pop-up scrolls by finger.
 - 12h/24h clock follows Pebble's own clock preference.
 - Store assets present: banner (720×320), icons (48, 80, 144px), screenshots.
 - Target platforms: `emery` (rect) and `gabbro` (round, Pebble Round 2 — 260×260 color touchscreen). Layout is round-aware via `PBL_IF_ROUND_ELSE`; every round-only constant collapses to Emery's original value on rect builds. Builds via `pebble build`.
@@ -31,10 +33,11 @@
 
 ## Build / toolchain state
 
-- Built with Pebble SDK 3, `enableMultiJS: true`.
+- Built with Pebble SDK 4.44 (pebble-tool 5.5.1), manifest version 2, `enableMultiJS: true`.
+- **The 1.1.1 pbw committed in 059143f was built as manifest v2 without permissions**, so permission-enforcing phone apps block its network access. 1.2.0 fixes this.
 - `pebble build` produces `build/TidePebble.pbw`.
 - Emulator target: `pebble install --emulator emery` (or `--emulator gabbro`).
-- pebble-tool keys running emulators globally by `(platform, sdk_version)`, not per-project — running this repo's emulator alongside another Pebble project that also targets `emery` will fight over the same instance unless pinned to different SDK versions. `run.sh` pins to SDK 4.33 via `PEBBLE_EMULATOR_VERSION` for exactly this reason; `send_tide_message.py` also respects that env var.
+- pebble-tool keys running emulators globally by `(platform, sdk_version)`, not per-project — running this repo's emulator alongside another Pebble project that also targets `emery` will fight over the same instance unless pinned to different SDK versions. `run.sh` pins to SDK 4.44 (4.33 predates permissions) via `PEBBLE_EMULATOR_VERSION` for exactly this reason; `send_tide_message.py` also respects that env var.
 - Phone companion syntax: `node --check src/pkjs/index.js`.
 - No automated test suite.
 

@@ -30,7 +30,8 @@ Watch (c/tidepebble.c)
 2. If set → use stored lat/lon directly, skip GPS.
 3. If not → call `navigator.geolocation.getCurrentPosition`, showing a status message ("Finding phone location...") while it resolves. No fallback location/data is shown while waiting (the old Newquay-fallback data-first approach was removed — see `decisions.md`).
 4. GPS reverse-geocoded via BigDataCloud (`api-bdc.io`) → city/locality label, cached in localStorage per ~1km cell (avoids a watch connect prompt on routine refreshes).
-5. If geolocation is unavailable or times out, show "Location unavailable - open settings" / "No location set - open settings" rather than any tide data.
+5. If a request fails and `Pebble.permissions.query` (phone app 1.17+) says the permission isn't granted, the status names it: "Allow location or pick a place in settings" / "Allow internet in Pebble app" (`checkBlocked`). There is no grant event, so recovery is on the next launch or refresh.
+6. Otherwise, if geolocation is unavailable or times out, show "Location unavailable - open settings" / "No location set - open settings" rather than any tide data.
 
 ### Data fetch
 - API: `https://marine-api.open-meteo.com/v1/marine`
@@ -100,15 +101,18 @@ Vertical fill gauge next to the Overview chart — 6 cells, `sea_cells` of them 
 Populates the pin/launcher subtitle (e.g. "Tide 40% in • 14°") via `app_glance_add_slice`. Fill percentage is `(s_current_value - s_local_min) * 100 / (s_local_max - s_local_min)`, flipped to `100 - fill` when falling, then rounded **up** to the nearest 10% (not nearest — a `fill_percent` of 1-9% displays as 10%, ceiling not round). Shows "Tide info out of date" only if there is no data yet or `prv_no_current_data()` (stale but still-valid cached data shows the normal text, extrapolated by minutes). `prv_update_glance()` is called from `prv_set_text()`, i.e. on every redraw — relies on `s_local_min`/`s_local_max` from `prv_compute_state` never being degenerate (see above).
 
 ### Units
-Reads Pebble's own measurement system preference (`HealthMetricWalkedDistanceMeters`). Metric: `m` with one decimal. Imperial: `'` with one decimal (converts via ×328084/1000000). Falls back to metric if health service unavailable.
+Set on the phone settings page (`tide_units_v1` in localStorage; until chosen, imperial for a US phone locale, else metric) and sent as `tide_units_override` (1 metric, 2 imperial) with status and data messages. The watch persists it. Metric: `m` with one decimal. Imperial: `'` with one decimal (converts via ×328084/1000000). Metric until the phone has sent a choice.
 
 ### What's new pop-up (`prv_maybe_show_whats_new`)
 Shows `WHATS_NEW_TEXT` (scrollable, OK button at the end; Select or Back dismisses) once, on the first non-wakeup launch after an update, when stored `PERSIST_KEY_WHATS_NEW_SEEN` < `WHATS_NEW_ID`. Installs with no saved tide data (`PERSIST_KEY_TIDE_VALUES`) count as fresh: the ID is recorded without showing. To announce a release, bump `WHATS_NEW_ID` and edit the text.
 
 ### Tap / touch handlers
 - `accel_tap_service` (`prv_tap_handler`): detects a double-tap within 500ms, but still only calls `light_enable_interaction()` — no page action wired up (legacy, rect platforms).
-- `touch_service` (`prv_touch_handler`, gabbro/round touchscreen only): maps a touchdown's Y position to the same page navigation as the Up/Down/Select buttons — top third = up, bottom third = down, middle = select.
-- Both handlers return early unless the main window is on top, so taps and touches don't act on the tide pages behind the What's new pop-up.
+- `touch_service` (`prv_touch_handler`, emery and gabbro): one handler for both windows, acting on the window where the touch began. Touches flagged `non_navigational` are ignored.
+  - Main window, on release: swipe up = next page, swipe down = previous. A tap (within `TOUCH_TAP_SLOP`) maps by height: top third = up, bottom third = down, middle = select.
+  - What's new pop-up: dragging scrolls it, tapping OK closes it.
+- Raw touches are used instead of the SDK gesture recognizers on purpose; see `decisions.md`.
+- `prv_tap_handler` returns early unless the main window is on top.
 
 ### Refresh request
 `prv_send_refresh_request()` sends a `tide_refresh_request` AppMessage to the phone on window load, which triggers `refresh()` in `pkjs/index.js`. (Superseded the old "watch never sends one" behavior.)
@@ -136,7 +140,8 @@ Active keys: `tide_location`, `tide_status`, `tide_current_minutes`, `tide_sampl
 
 ## Build
 
-- SDK: Pebble SDK 3, `enableMultiJS: true`
+- SDK: Pebble SDK 4.44, manifest version 2 (the default), `enableMultiJS: true`
+- Permissions: `usesPermissions` in `package.json`. Any new host used by pkjs or the settings page must be added there or the phone blocks it.
 - Target platforms: `emery` (rect) and `gabbro` (round, Pebble Round 2, touchscreen)
 - `pebble build` → `pebble install --emulator emery` (or `--emulator gabbro`)
 - `src/run.sh` automates clean build + install to a pinned-SDK-version emulator (see `current-state.md` for why the version pin matters) and launches `src/open_config.js`, a dev-only helper that opens a local settings page pre-filled with a hardcoded coastal default (`Newgale, Wales`) for quick emulator testing — see `decisions.md` → "Dev-only Newgale default for emulator testing". Not shipped code; lives only in `open_config.js`.

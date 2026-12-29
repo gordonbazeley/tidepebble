@@ -28,7 +28,7 @@ OUT_DIR = REPO_ROOT / 'docs' / 'images'
 RULES_PATH = SRC_DIR / 'beachometer_annotations.md'
 
 PLATFORM = 'emery'
-SDK_VERSION = '4.33'  # pinned the same way as run.sh / screenshot_store_assets.sh
+SDK_VERSION = '4.44'  # pinned the same way as run.sh / screenshot_store_assets.sh
 PEBBLE_TOOL_PYTHON = Path.home() / '.local/share/uv/tools/pebble-tool/bin/python3'
 
 # Must match TIDE_POINT_COUNT / TIDE_BAR_SEGMENTS in src/c/tidepebble.c and

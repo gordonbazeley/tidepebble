@@ -22,7 +22,7 @@ unset PYTHONHOME
 # version so tidepebble always gets its own, independent of whatever other
 # Pebble project (e.g. ruckpebble) might be running its own emery emulator
 # under a different pinned version alongside this one.
-TIDEPEBBLE_SDK_VERSION="4.33"
+TIDEPEBBLE_SDK_VERSION="4.44"
 export PEBBLE_EMULATOR_VERSION="$TIDEPEBBLE_SDK_VERSION"
 # Read by send_tide_message.py (invoked from open_config.js) so the config
 # page talks to whichever emulator platform this run actually started.

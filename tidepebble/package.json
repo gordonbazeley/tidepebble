@@ -1,7 +1,7 @@
 {
   "name": "TidePebble",
   "author": "ModusApps",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "keywords": [
     "pebble-app"
   ],
@@ -38,6 +38,31 @@
     "capabilities": [
       "configurable",
       "location"
+    ],
+    "usesPermissions": [
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["marine-api.open-meteo.com"] },
+        "reason": "To get the tide forecast",
+        "required": true
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["geocoding-api.open-meteo.com"] },
+        "reason": "To search for places in settings",
+        "required": false
+      },
+      {
+        "name": "Internet",
+        "parameters": { "domains": ["api-bdc.io"] },
+        "reason": "To show the name of the place you are in",
+        "required": false
+      },
+      {
+        "name": "Location",
+        "reason": "To show tides near you, unless you pick a place in settings",
+        "required": false
+      }
     ],
     "resources": {
       "media": [
